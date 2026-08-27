@@ -1,0 +1,44 @@
+# BankLens architecture
+
+## Product boundary
+
+BankLens converts anonymized bank-statement transactions into explainable behavior signals for underwriting support. It does not make an approval or rejection decision.
+
+## Processing flow
+
+```text
+CSV statement
+  -> validated document record
+  -> normalized transactions
+  -> narration taxonomy (rules-v1)
+  -> monthly behavior features
+  -> transparent risk rules (statement-v1)
+  -> persisted analysis snapshot
+  -> deterministic or Gemini-grounded narrative
+  -> analyst workspace with transaction evidence
+```
+
+## Components
+
+- `frontend/`: Next.js analyst workspace for portfolio, case, narration, cash-flow, evidence, and governance views.
+- `backend/app/routers/intelligence.py`: statement-intelligence API contracts and persistence orchestration.
+- `backend/app/services/statement_intelligence/taxonomy.py`: ordered, versioned narration rules.
+- `backend/app/services/statement_intelligence/engine.py`: feature engineering, scoring, and evidence construction.
+- `backend/app/services/statement_intelligence/summary.py`: constrained GenAI overlay with deterministic fallback.
+- `backend/app/models/statement_analysis.py`: transaction-level signals and immutable analysis snapshots.
+
+## Explainability
+
+Every narration signal stores its category, subcategory, confidence, matched terms, explanation, classifier version, and source transaction. Every risk flag stores a stable code, score impact, severity, description, and source transactions.
+
+## Risk score
+
+The score is the capped sum of visible rule impacts. Bands are low (0-29), moderate (30-49), high (50-69), and critical (70-100). This is a project methodology, not a regulated lending scorecard.
+
+## Security and governance limits
+
+- Demo data must be synthetic or anonymized.
+- LLM prompts receive derived metrics and evidence only.
+- The LLM cannot change metrics, flags, or risk score.
+- Human review is required before any credit decision.
+- Production deployment would require encryption, access controls, retention policy, consent management, monitoring, fairness testing, and institution-approved thresholds.
