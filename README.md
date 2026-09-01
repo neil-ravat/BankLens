@@ -1,6 +1,6 @@
 # BankLens
 
-**Explainable Bank Statement Narration Analytics and Credit-Risk Intelligence**
+**Explainable Bank Statement Narration Analytics and Agentic Credit-Risk Intelligence**
 
 BankLens helps underwriting and risk analysts turn noisy bank-statement narrations into traceable financial-behavior signals. It identifies income sources, recurring obligations, repayment failures, cash dependency, monthly stability, and unusual activity while keeping every conclusion linked to the source transaction.
 
@@ -18,6 +18,16 @@ BankLens is a decision-support project. It does not approve or reject credit.
 - Next.js analyst workspace for portfolio, cash flow, narration review, risk evidence, and governance
 - FastAPI, PostgreSQL, Docker Compose, and automated tests
 
+## Planned agentic AI extension
+
+BankLens is being extended into an agentic AI review workspace for credit-risk analysts. The planned review agent will use the current transaction evidence, risk flags, and cash-flow metrics as tools rather than making unsupported judgments.
+
+- Create a review plan from the uploaded statement and available case context
+- Run structured checks for income quality, obligations, repayment behavior, cash dependency, unexplained credits, and unusual activity
+- Produce a grounded credit memo with citations to signal codes and source transactions
+- Route low-confidence narrations and missing evidence to analyst review
+- Preserve a human-in-the-loop boundary where AI supports the analyst but never approves or rejects credit
+
 ## Architecture
 
 ```text
@@ -31,7 +41,7 @@ Next.js analyst workspace
           |                                  |
   transaction signals              analysis snapshot
           |                                  |
-       PostgreSQL                  grounded summary
+       PostgreSQL        grounded summary / planned review agent
 ```
 
 Detailed design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
@@ -77,6 +87,7 @@ npx next build --webpack
 
 - Study guide and interview questions: [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md)
 - Resume bullets and accurate project explanation: [`docs/RESUME_AND_INTERVIEW.md`](docs/RESUME_AND_INTERVIEW.md)
+- Agentic AI build plan: [`docs/AGENTIC_AI_ROADMAP.md`](docs/AGENTIC_AI_ROADMAP.md)
 - Signal thresholds are visible in the application's **Signal methodology** page.
 
 ## Important limitations
@@ -87,6 +98,8 @@ The current narration classifier is an explainable rules baseline. Thresholds ar
 
 - Hybrid rules and TF-IDF/Logistic Regression narration classification
 - Labeled evaluation set with precision, recall, F1, and confusion matrices
+- Agentic review planner with tool-style checks over persisted statement evidence
+- Grounded credit memo generation with cited transactions and analyst follow-up questions
 - CSV/Excel column mapping and ingestion validation reports
 - Analyst corrections, low-confidence review queues, and feedback capture
 - Portfolio-level monitoring and production deployment
