@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-BankLens converts anonymized bank-statement transactions into explainable behavior signals for underwriting support. It is being extended toward an agentic AI review workflow, but it does not make an approval or rejection decision.
+BankLens converts anonymized bank-statement transactions into explainable behavior signals for underwriting support. It includes an agentic AI review workflow, but it does not make an approval or rejection decision.
 
 ## Processing flow
 
@@ -15,7 +15,7 @@ CSV statement
   -> transparent risk rules (statement-v1)
   -> persisted analysis snapshot
   -> deterministic or Gemini-grounded narrative
-  -> planned review-agent checklist and memo
+  -> review-agent checklist, findings, memo, and follow-ups
   -> analyst workspace with transaction evidence
 ```
 
@@ -26,13 +26,14 @@ CSV statement
 - `backend/app/services/statement_intelligence/taxonomy.py`: ordered, versioned narration rules.
 - `backend/app/services/statement_intelligence/engine.py`: feature engineering, scoring, and evidence construction.
 - `backend/app/services/statement_intelligence/summary.py`: constrained GenAI overlay with deterministic fallback.
+- `backend/app/services/statement_intelligence/review_agent.py`: agentic review plan, evidence checks, memo, and follow-up generation.
 - `backend/app/models/statement_analysis.py`: transaction-level signals and immutable analysis snapshots.
 
-## Planned agentic layer
+## Agentic layer
 
-The planned agentic layer will sit above the deterministic analysis snapshot. It will not classify raw transactions directly or change the risk score. Instead, it will treat persisted metrics, signal rows, and risk flags as auditable tools for a structured review.
+The agentic layer sits above the deterministic analysis snapshot. It does not classify raw transactions directly or change the risk score. Instead, it treats persisted metrics, signal rows, and risk flags as auditable tools for a structured review.
 
-Planned agent steps:
+Agent steps:
 
 1. Build a review plan from case context, statement coverage, and available evidence.
 2. Run evidence checks for income quality, obligation load, repayment failures, cash dependency, large unexplained credits, and unusual activity.
@@ -52,6 +53,6 @@ The score is the capped sum of visible rule impacts. Bands are low (0-29), moder
 
 - Demo data must be synthetic or anonymized.
 - LLM prompts receive derived metrics and evidence only.
-- The LLM or planned review agent cannot change metrics, flags, or risk score.
+- The LLM and review agent cannot change metrics, flags, or risk score.
 - Human review is required before any credit decision.
 - Production deployment would require encryption, access controls, retention policy, consent management, monitoring, fairness testing, and institution-approved thresholds.

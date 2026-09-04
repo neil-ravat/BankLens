@@ -3,10 +3,14 @@
 from datetime import date
 from types import SimpleNamespace
 
+from sqlalchemy import select
+
 from app.models.case import Case
 from app.models.document import Document
+from app.models.statement_analysis import AgentReview
 from app.models.transaction import Transaction
 from app.services.statement_intelligence.engine import analyze_transactions, classify_narration
+from app.services.statement_intelligence.review_agent import run_review_agent
 
 
 def tx(
@@ -114,3 +118,92 @@ async def test_statement_analysis_api_persists_signals(db, authed_client):
     signals_response = await authed_client.get(f"/intelligence/cases/{case.id}/signals")
     assert signals_response.status_code == 200
     assert {item["subcategory"] for item in signals_response.json()} == {"salary", "emi"}
+
+
+async def test_review_agent_builds_memo_without_changing_score(db, authed_client):
+    case = Case(id="agent-case", name="Agent Demo", status="open", created_by="test-user")
+    document = Document(
+        id="agent-doc",
+        case_id=case.id,
+        filename="statement.csv",
+        file_path="/tmp/statement.csv",
+        file_type="bank_statement",
+        status="parsed",
+    )
+    transactions = [
+        Transaction(
+            id="agent-salary",
+            case_id=case.id,
+            document_id=document.id,
+            transaction_date=date(2026, 1, 1),
+            description="SALARY CREDIT ACME LTD",
+            amount=80_000,
+            transaction_type="credit",
+        ),
+        Transaction(
+            id="agent-bounce",
+            case_id=case.id,
+            document_id=document.id,
+            transaction_date=date(2026, 1, 5),
+            description="NACH RETURN INSUFFICIENT FUNDS",
+            amount=18_000,
+            transaction_type="debit",
+        ),
+    ]
+    db.add_all([case, document, *transactions])
+    await db.flush()
+
+    analysis_response = await authed_client.post(f"/intelligence/cases/{case.id}/analyze")
+    assert analysis_response.status_code == 200
+    analysis_payload = analysis_response.json()
+
+    review_response = await authed_client.post(f"/intelligence/cases/{case.id}/agent-review")
+    assert review_response.status_code == 200
+    review = review_response.json()
+
+    assert review["risk_score"] == analysis_payload["risk_score"]
+    assert review["risk_band"] == analysis_payload["risk_band"]
+    assert review["agent_version"] == "review-agent-v1"
+    assert review["provider"] == "deterministic"
+    assert "Human underwriting review required." in review["memo"]
+    assert any(finding["citation"] == "SIG002" for finding in review["findings"])
+    assert review["follow_up_questions"]
+
+    persisted = (await db.execute(select(AgentReview).where(AgentReview.case_id == case.id))).scalar_one()
+    assert persisted.analysis_id == review["analysis_id"]
+
+
+async def test_review_agent_service_routes_uncertainty_to_human():
+    analysis = type("Analysis", (), {
+        "risk_score": 8,
+        "risk_band": "low",
+        "risk_flags": [],
+        "metrics": {
+            "statement_months": 1,
+            "transaction_count": 1,
+            "average_monthly_income": 0,
+            "average_monthly_surplus": 0,
+            "fixed_obligation_to_income_ratio": 0,
+            "income_stability_score": 0,
+            "classification_coverage": 0,
+            "returned_payment_count": 0,
+            "unexplained_large_credit_count": 0,
+            "cash_dependency_ratio": 0,
+        },
+    })()
+    signals = [
+        type("Signal", (), {
+            "transaction_id": "unknown-credit",
+            "category": "unclassified_credit",
+            "subcategory": "unknown",
+            "confidence": 0.25,
+            "explanation": "No taxonomy rule matched.",
+        })()
+    ]
+
+    review = await run_review_agent(analysis, signals)
+
+    assert review["provider"] == "deterministic"
+    assert any(step["status"] == "attention" for step in review["review_plan"])
+    assert any("low-confidence" in question for question in review["follow_up_questions"])
+    assert "Does not approve, reject" in " ".join(review["guardrails"])

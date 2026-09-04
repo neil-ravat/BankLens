@@ -46,13 +46,21 @@ async def generate_text(system_prompt: str, user_prompt: str) -> str:
             "from the normalized financial records."
         )
 
-    response = await client.aio.models.generate_content(
-        model=settings.gemini_model,
-        contents=user_prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=system_prompt,
-            temperature=0.2,   # Low temp for factual, deterministic output
-            max_output_tokens=1024,
-        ),
-    )
-    return response.text
+    try:
+        response = await client.aio.models.generate_content(
+            model=settings.gemini_model,
+            contents=user_prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                temperature=0.2,   # Low temp for factual, deterministic output
+                max_output_tokens=1024,
+            ),
+        )
+        return response.text
+    except Exception:
+        return (
+            "[MOCK RESPONSE — Gemini unavailable, using deterministic fallback]\n\n"
+            "The configured LLM provider could not be reached. BankLens will use "
+            "the deterministic statement metrics, risk flags, and source-linked "
+            "evidence so the review workflow remains available offline."
+        )

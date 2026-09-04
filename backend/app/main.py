@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.app_name,
-    description="Explainable Bank Statement Narration Analytics and Credit-Risk Intelligence",
+    description="Explainable Bank Statement Narration Analytics and Agentic Credit-Risk Intelligence",
     version=settings.app_version,
     lifespan=lifespan,
 )

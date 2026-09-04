@@ -1,8 +1,8 @@
 # Agentic AI roadmap
 
-BankLens will evolve from explainable statement analytics into an agentic credit-risk review workspace. The current application already produces normalized transactions, narration labels, cash-flow metrics, risk flags, and grounded summaries. The planned agentic layer should operate only on those auditable outputs.
+BankLens extends explainable statement analytics into an agentic credit-risk review workspace. The application produces normalized transactions, narration labels, cash-flow metrics, risk flags, grounded summaries, and agent review snapshots. The agentic layer operates only on those auditable outputs.
 
-## Target workflow
+## Implemented workflow
 
 1. **Plan the review**
    - Read case context, statement coverage, and available analysis snapshots.
@@ -22,15 +22,14 @@ BankLens will evolve from explainable statement analytics into an agentic credit
    - Separate factual findings from judgment calls.
    - Keep final underwriting decisions outside the AI workflow.
 
-## Implementation steps
+## Next implementation steps
 
-- Add a `review_agent` service that creates a review plan from the latest `StatementAnalysis`.
-- Add typed checks for income, obligations, repayment, cash dependency, large credits, and low-confidence narrations.
-- Add a `POST /intelligence/cases/{id}/agent-review` endpoint returning plan, findings, memo, and follow-up questions.
-- Store review-agent outputs as versioned snapshots.
-- Add a frontend tab for agent plan, evidence inspection, memo, and analyst questions.
-- Add tests proving that the agent cites existing evidence and cannot alter risk score or risk band.
+- Add richer tool-style checks for volatility, recurring counterparties, salary gaps, and round-number cash patterns.
+- Add an analyst correction queue that feeds back into low-confidence narration handling.
+- Add memo export for PDF or DOCX review packs.
+- Add cloud object storage for uploaded statements.
+- Add audit events for each agent run.
 
 ## Interview-safe explanation
 
-The agentic design is meant to make analyst review more systematic. The deterministic engine computes the metrics and flags; the AI agent plans the review, inspects evidence, writes a memo, and identifies follow-up questions. It remains decision support, not automated credit approval.
+The agentic design makes analyst review more systematic. The deterministic engine computes the metrics and flags; the AI agent plans the review, inspects evidence, writes a memo, and identifies follow-up questions. It remains decision support, not automated credit approval.

@@ -25,14 +25,13 @@
 4. Open Cash flow and explain monthly income, obligations, and surplus.
 5. Open Risk evidence and follow SIG002 or SIG003 to the exact transactions.
 6. Open AI assessment and explain that the LLM summarizes frozen metrics but cannot alter the score.
-7. Explain the planned agentic layer: the agent will plan review steps, inspect persisted evidence, draft a grounded memo, and ask follow-up questions instead of making the credit decision.
+7. Run Agent review and explain the loop: the agent plans review steps, inspects persisted evidence, drafts a grounded memo, and asks follow-up questions instead of making the credit decision.
 
 ## Honest limitations
 
 - The classifier is an explainable rules baseline, not a trained production NLP model.
 - Merchant and counterparty extraction is heuristic.
 - The project accepts CSV bank statements in its demonstrated path.
-- The agentic review workflow is currently documented as a planned extension until the main implementation files are added.
 - Thresholds are illustrative and require lender validation.
 - No credit approval decision is automated.
 
@@ -44,6 +43,6 @@
 
 **How do you prevent hallucination?** Send only computed metrics and flags to the model, require flag-code references, keep temperature low, and never let generated text change the underlying score.
 
-**What makes the planned extension agentic?** The agent has a structured review loop: plan checks, inspect evidence, identify gaps, draft a memo, and route uncertain cases to humans. The key point is that the agent uses computed evidence as tools, rather than directly inventing a credit decision.
+**What makes the extension agentic?** The agent has a structured review loop: plan checks, inspect evidence, identify gaps, draft a memo, and route uncertain cases to humans. The key point is that the agent uses computed evidence as tools, rather than directly inventing a credit decision.
 
 **How would this scale?** Move ingestion to a queue, process statements asynchronously, version classifiers, store immutable snapshots, cache portfolio aggregates, and monitor category drift and low-confidence rates.

@@ -1,6 +1,6 @@
 # BankLens
 
-**Explainable Bank Statement Narration Analytics and Agentic Credit-Risk Intelligence**
+**Agentic AI Credit-Risk Intelligence for Bank Statements**
 
 BankLens helps underwriting and risk analysts turn noisy bank-statement narrations into traceable financial-behavior signals. It identifies income sources, recurring obligations, repayment failures, cash dependency, monthly stability, and unusual activity while keeping every conclusion linked to the source transaction.
 
@@ -14,13 +14,14 @@ BankLens is a decision-support project. It does not approve or reject credit.
 - Monthly income stability, fixed-obligation-to-income ratio, repayment discipline, cash dependency, and surplus
 - Transparent risk rules with stable codes and transaction-level evidence
 - Persisted, versioned statement-analysis snapshots
+- Agentic review workflow that plans checks, inspects evidence, drafts a grounded memo, and routes follow-up questions
 - Grounded Gemini narrative generation with deterministic offline fallback
 - Next.js analyst workspace for portfolio, cash flow, narration review, risk evidence, and governance
 - FastAPI, PostgreSQL, Docker Compose, and automated tests
 
-## Planned agentic AI extension
+## Agentic AI review workflow
 
-BankLens is being extended into an agentic AI review workspace for credit-risk analysts. The planned review agent will use the current transaction evidence, risk flags, and cash-flow metrics as tools rather than making unsupported judgments.
+BankLens includes an agentic AI review workflow for credit-risk analysts. The review agent uses the current transaction evidence, risk flags, and cash-flow metrics as tools rather than making unsupported judgments.
 
 - Create a review plan from the uploaded statement and available case context
 - Run structured checks for income quality, obligations, repayment behavior, cash dependency, unexplained credits, and unusual activity
@@ -41,7 +42,7 @@ Next.js analyst workspace
           |                                  |
   transaction signals              analysis snapshot
           |                                  |
-       PostgreSQL        grounded summary / planned review agent
+       PostgreSQL        grounded summary / review agent
 ```
 
 Detailed design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
@@ -69,6 +70,8 @@ Local-development instructions: [`START_BANKLENS.md`](START_BANKLENS.md)
 | `GET` | `/intelligence/cases/{id}/analysis` | Retrieve the latest profile and risk evidence |
 | `GET` | `/intelligence/cases/{id}/signals` | Retrieve transaction-level labels |
 | `POST` | `/intelligence/cases/{id}/summary` | Generate a grounded narrative assessment |
+| `POST` | `/intelligence/cases/{id}/agent-review` | Run an agentic review over persisted evidence |
+| `GET` | `/intelligence/cases/{id}/agent-review` | Retrieve the latest agent review snapshot |
 
 Interactive API documentation is available at `http://localhost:8000/docs`.
 
@@ -87,7 +90,8 @@ npx next build --webpack
 
 - Study guide and interview questions: [`docs/LEARNING_GUIDE.md`](docs/LEARNING_GUIDE.md)
 - Resume bullets and accurate project explanation: [`docs/RESUME_AND_INTERVIEW.md`](docs/RESUME_AND_INTERVIEW.md)
-- Agentic AI build plan: [`docs/AGENTIC_AI_ROADMAP.md`](docs/AGENTIC_AI_ROADMAP.md)
+- Agentic AI implementation notes: [`docs/AGENTIC_AI_ROADMAP.md`](docs/AGENTIC_AI_ROADMAP.md)
+- Cloud deployment guide: [`docs/CLOUD_DEPLOYMENT.md`](docs/CLOUD_DEPLOYMENT.md)
 - Signal thresholds are visible in the application's **Signal methodology** page.
 
 ## Important limitations
@@ -98,8 +102,6 @@ The current narration classifier is an explainable rules baseline. Thresholds ar
 
 - Hybrid rules and TF-IDF/Logistic Regression narration classification
 - Labeled evaluation set with precision, recall, F1, and confusion matrices
-- Agentic review planner with tool-style checks over persisted statement evidence
-- Grounded credit memo generation with cited transactions and analyst follow-up questions
 - CSV/Excel column mapping and ingestion validation reports
 - Analyst corrections, low-confidence review queues, and feedback capture
-- Portfolio-level monitoring and production deployment
+- Managed-cloud deployment with object storage, secrets, database backups, and observability

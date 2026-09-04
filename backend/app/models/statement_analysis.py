@@ -65,3 +65,34 @@ class StatementAnalysis(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
     )
+
+
+class AgentReview(Base):
+    """Versioned snapshot of an agentic analyst review over one analysis."""
+
+    __tablename__ = "agent_reviews"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    case_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    analysis_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("statement_analyses.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    agent_version: Mapped[str] = mapped_column(String(30), nullable=False)
+    risk_score: Mapped[float] = mapped_column(Float, nullable=False)
+    risk_band: Mapped[str] = mapped_column(String(30), nullable=False)
+    review_plan: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    findings: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    memo: Mapped[str] = mapped_column(String(6000), nullable=False)
+    follow_up_questions: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    guardrails: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False, default="deterministic")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
+    )

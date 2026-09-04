@@ -9,10 +9,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models.statement_analysis import StatementAnalysis, NarrationSignal
+from app.models.statement_analysis import AgentReview, StatementAnalysis, NarrationSignal
 from app.models.case import Case
 from app.models.transaction import Transaction
 from app.services.statement_intelligence.engine import analyze_transactions
+from app.services.statement_intelligence.review_agent import run_review_agent
 from app.services.statement_intelligence.summary import generate_statement_summary
 
 router = APIRouter(prefix="/intelligence", tags=["Statement Intelligence"])
@@ -53,6 +54,24 @@ class AnalysisSummaryOut(BaseModel):
     analysis_id: str
     provider: str
     summary: str
+
+
+class AgentReviewOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    case_id: str
+    analysis_id: str
+    agent_version: str
+    risk_score: float
+    risk_band: str
+    review_plan: list[dict[str, Any]]
+    findings: list[dict[str, Any]]
+    memo: str
+    follow_up_questions: list[str]
+    guardrails: list[str]
+    provider: str
+    created_at: datetime
 
 
 async def _require_case(case_id: str, db: AsyncSession) -> Case:
@@ -162,3 +181,51 @@ async def generate_summary(case_id: str, db: AsyncSession = Depends(get_db)) -> 
     analysis.summary = summary
     await db.flush()
     return AnalysisSummaryOut(analysis_id=analysis.id, provider=provider, summary=summary)
+
+
+@router.post("/cases/{case_id}/agent-review", response_model=AgentReviewOut)
+async def create_agent_review(case_id: str, db: AsyncSession = Depends(get_db)) -> AgentReview:
+    """Run an agentic review over the latest frozen statement analysis."""
+    analysis = await get_latest_analysis(case_id, db)
+    signal_result = await db.execute(
+        select(NarrationSignal)
+        .where(NarrationSignal.case_id == case_id)
+        .order_by(NarrationSignal.created_at, NarrationSignal.transaction_id)
+    )
+    signals = list(signal_result.scalars().all())
+    output = await run_review_agent(analysis, signals)
+
+    review = AgentReview(
+        case_id=case_id,
+        analysis_id=analysis.id,
+        agent_version=output["agent_version"],
+        risk_score=analysis.risk_score,
+        risk_band=analysis.risk_band,
+        review_plan=output["review_plan"],
+        findings=output["findings"],
+        memo=output["memo"],
+        follow_up_questions=output["follow_up_questions"],
+        guardrails=output["guardrails"],
+        provider=output["provider"],
+    )
+    db.add(review)
+    await db.flush()
+    await db.commit()
+    await db.refresh(review)
+    return review
+
+
+@router.get("/cases/{case_id}/agent-review", response_model=AgentReviewOut)
+async def get_latest_agent_review(case_id: str, db: AsyncSession = Depends(get_db)) -> AgentReview:
+    """Return the latest persisted agent review snapshot."""
+    await _require_case(case_id, db)
+    result = await db.execute(
+        select(AgentReview)
+        .where(AgentReview.case_id == case_id)
+        .order_by(AgentReview.created_at.desc())
+        .limit(1)
+    )
+    review = result.scalar_one_or_none()
+    if not review:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No agent review found")
+    return review

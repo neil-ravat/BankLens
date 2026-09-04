@@ -38,7 +38,7 @@ function EmptyState({ title, children }) {
   </div>;
 }
 
-export default function BSAWorkspace({ params }) {
+export default function BankLensWorkspace({ params }) {
   const router = useRouter();
   const { id: caseId } = use(params);
   const [activeTab, setActiveTab] = useState("profile");
@@ -50,6 +50,8 @@ export default function BSAWorkspace({ params }) {
   const [transactions, setTransactions] = useState([]);
   const [analysis, setAnalysis] = useState(null);
   const [signals, setSignals] = useState([]);
+  const [agentReview, setAgentReview] = useState(null);
+  const [agentReviewing, setAgentReviewing] = useState(false);
   const [summaryProvider, setSummaryProvider] = useState("");
   const [narrationQuery, setNarrationQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -62,6 +64,7 @@ export default function BSAWorkspace({ params }) {
       try {
         setAnalysis(await apiCall(`/intelligence/cases/${caseId}/analysis`));
         setSignals(await apiCall(`/intelligence/cases/${caseId}/signals`));
+        try { setAgentReview(await apiCall(`/intelligence/cases/${caseId}/agent-review`)); } catch {}
       } catch {}
     } catch (err) {
       if (err.status === 401) router.replace("/login"); else setError(err.message);
@@ -104,6 +107,7 @@ export default function BSAWorkspace({ params }) {
       await apiCall(`/financial/cases/${caseId}/normalise`, { method: "POST" });
       setAnalysisStep("Classifying narrations and computing signals");
       await apiCall(`/intelligence/cases/${caseId}/analyze`, { method: "POST" });
+      setAgentReview(null);
       setAnalysisStep("Generating grounded assessment");
       const generated = await apiCall(`/intelligence/cases/${caseId}/summary`, { method: "POST" });
       setSummaryProvider(generated.provider);
@@ -112,13 +116,23 @@ export default function BSAWorkspace({ params }) {
     finally { setAnalyzing(false); setAnalysisStep(""); }
   };
 
+  const runAgentReview = async () => {
+    setAgentReviewing(true); setError("");
+    try {
+      const review = await apiCall(`/intelligence/cases/${caseId}/agent-review`, { method: "POST" });
+      setAgentReview(review);
+      setActiveTab("agent-review");
+    } catch (err) { setError(err.message); }
+    finally { setAgentReviewing(false); }
+  };
+
   if (loading) return <div className="flex h-screen items-center justify-center bg-[#f4f7f5] text-sm font-medium text-zinc-600">Loading statement workspace...</div>;
   if (!caseData) return <div className="p-10 text-zinc-800">Case not found.</div>;
 
   const metrics = analysis?.metrics || {};
   const cashFlow = analysis?.monthly_cash_flow || [];
   const maxFlow = Math.max(...cashFlow.flatMap((row) => [row.credits, row.debits]), 1);
-  const tabs = [["profile", "Customer profile"], ["cash-flow", "Cash flow"], ["narrations", "Narration intelligence"], ["risk", "Risk evidence"], ["assessment", "AI assessment"], ["sources", "Source files"]];
+  const tabs = [["profile", "Customer profile"], ["cash-flow", "Cash flow"], ["narrations", "Narration intelligence"], ["risk", "Risk evidence"], ["agent-review", "Agent review"], ["assessment", "AI assessment"], ["sources", "Source files"]];
 
   return <div className="flex min-h-screen bg-[#f4f7f5] text-zinc-900">
     <Sidebar />
@@ -136,6 +150,7 @@ export default function BSAWorkspace({ params }) {
           <div className="flex items-center gap-3">
             <label className="cursor-pointer border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-50">Upload statement<input type="file" accept=".csv" onChange={uploadStatement} className="hidden" /></label>
             <button onClick={runAnalysis} disabled={analyzing || caseData.documents?.length === 0} className="bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-40">{analyzing ? analysisStep : "Analyze statement"}</button>
+            <button onClick={runAgentReview} disabled={agentReviewing || !analysis} className="border border-emerald-700 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40">{agentReviewing ? "Running agent..." : "Run agent review"}</button>
           </div>
         </div>
         {error && <div className="mt-5 border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
@@ -190,6 +205,56 @@ export default function BSAWorkspace({ params }) {
           <div className="flex flex-wrap items-start justify-between gap-4"><div><div className="flex items-center gap-2"><span className="font-mono text-xs font-bold text-zinc-500">{flag.code}</span><span className={`border px-2 py-0.5 text-xs font-bold uppercase ${severityStyle[flag.severity]}`}>{flag.severity}</span></div><h3 className="mt-3 font-semibold">{flag.title}</h3><p className="mt-1 text-sm text-zinc-600">{flag.description}</p></div><span className="text-sm font-semibold text-red-700">+{flag.score_impact} risk points</span></div>
           {flag.evidence.length > 0 && <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[700px] text-left text-xs"><thead className="text-zinc-500"><tr><th className="pb-2">Date</th><th className="pb-2">Evidence narration</th><th className="pb-2 text-right">Amount</th></tr></thead><tbody className="divide-y divide-zinc-100">{flag.evidence.map((item) => <tr key={item.transaction_id}><td className="py-2 font-mono">{item.date || "—"}</td><td className="py-2">{item.narration}</td><td className="py-2 text-right font-mono">{money(item.amount)}</td></tr>)}</tbody></table></div>}
         </article>)}</div>}</section>}
+
+        {analysis && activeTab === "agent-review" && <section className="space-y-6">
+          {!agentReview ? <EmptyState title="No agent review yet">Run the agent review after statement analysis. The agent will plan checks, inspect persisted evidence, draft a memo, and surface follow-up questions without changing the risk score.</EmptyState> : <>
+            <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+              <div className="border border-zinc-200 bg-white p-6 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div><h2 className="text-lg font-semibold">Agent review plan</h2><p className="mt-1 text-sm text-zinc-500">Structured review steps over frozen statement evidence.</p></div>
+                  <span className="border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">{agentReview.agent_version} · {agentReview.provider}</span>
+                </div>
+                <div className="mt-5 grid gap-3 md:grid-cols-2">
+                  {agentReview.review_plan.map((step) => <div key={step.step} className={`border p-4 ${step.status === "attention" ? "border-amber-200 bg-amber-50" : "border-zinc-200 bg-white"}`}>
+                    <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">{step.step}</h3><span className={`border px-2 py-0.5 text-[11px] font-bold uppercase ${step.status === "attention" ? "border-amber-300 text-amber-800" : "border-emerald-200 text-emerald-800"}`}>{step.status}</span></div>
+                    <p className="mt-2 text-xs leading-5 text-zinc-600">{step.rationale}</p>
+                  </div>)}
+                </div>
+              </div>
+              <aside className="border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-950">
+                <p className="font-semibold">Agent boundary</p>
+                <ul className="mt-3 space-y-2">
+                  {agentReview.guardrails.map((item) => <li key={item}>• {item}</li>)}
+                </ul>
+              </aside>
+            </div>
+
+            <div className="grid gap-6 xl:grid-cols-[1fr_0.85fr]">
+              <div className="border border-zinc-200 bg-white p-7 shadow-sm">
+                <h2 className="text-lg font-semibold">Grounded credit memo</h2>
+                <div className="mt-6 whitespace-pre-line text-sm leading-7 text-zinc-700">{agentReview.memo}</div>
+              </div>
+              <div className="space-y-6">
+                <div className="border border-zinc-200 bg-white p-6 shadow-sm">
+                  <h2 className="font-semibold">Evidence findings</h2>
+                  <div className="mt-4 space-y-4">
+                    {agentReview.findings.map((finding) => <article key={`${finding.type}-${finding.citation}`} className="border-b border-zinc-100 pb-4 last:border-b-0 last:pb-0">
+                      <div className="flex items-center gap-2"><span className={`border px-2 py-0.5 text-[11px] font-bold uppercase ${severityStyle[finding.severity] || "border-zinc-200 text-zinc-600"}`}>{finding.severity}</span><span className="font-mono text-xs text-zinc-500">{finding.citation}</span></div>
+                      <h3 className="mt-2 text-sm font-semibold">{finding.title}</h3>
+                      <p className="mt-1 text-xs leading-5 text-zinc-600">{finding.agent_note}</p>
+                    </article>)}
+                  </div>
+                </div>
+                <div className="border border-zinc-200 bg-white p-6 shadow-sm">
+                  <h2 className="font-semibold">Analyst follow-up questions</h2>
+                  <ul className="mt-4 space-y-3 text-sm leading-6 text-zinc-700">
+                    {agentReview.follow_up_questions.map((question) => <li key={question} className="border-l-2 border-emerald-600 pl-3">{question}</li>)}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </>}
+        </section>}
 
         {analysis && activeTab === "assessment" && <section className="grid gap-6 xl:grid-cols-[1fr_280px]"><div className="border border-zinc-200 bg-white p-7 shadow-sm"><div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Grounded assessment</h2><span className="text-xs text-zinc-500">{summaryProvider || "Latest saved output"}</span></div><div className="mt-6 whitespace-pre-line text-sm leading-7 text-zinc-700">{analysis.summary}</div></div><aside className="border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-950"><p className="font-semibold">Decision boundary</p><p className="mt-2">The generated narrative can summarize supplied metrics and flags. It cannot approve or reject credit, infer intent, or replace human underwriting review.</p></aside></section>}
 
