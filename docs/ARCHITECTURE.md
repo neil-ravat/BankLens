@@ -9,6 +9,7 @@ BankLens converts anonymized bank-statement transactions into explainable behavi
 ```text
 CSV statement
   -> validated document record
+  -> storage adapter (local now, S3/GCS adapter planned)
   -> normalized transactions
   -> narration taxonomy (rules-v1)
   -> monthly behavior features
@@ -19,15 +20,26 @@ CSV statement
   -> analyst workspace with transaction evidence
 ```
 
+The Rabobank benchmark is a separate read-only graph path. It summarizes the
+mounted `GN.gpickle` and `GT.gpickle` files for network concentration analysis;
+it does not convert graph edges into statement rows or credit decisions.
+
+The graph path preserves direction, calculates inbound and outbound activity,
+compares money and transaction-frequency distributions, and flags accounts
+above the 99.5th percentile with stable signal codes and explanations.
+
 ## Components
 
 - `frontend/`: Next.js analyst workspace for portfolio, case, narration, cash-flow, evidence, and governance views.
+- `backend/app/services/storage.py`: storage boundary for uploaded statements. The implemented provider is local disk, shaped like object storage so S3/GCS can be added behind the same interface later.
 - `backend/app/routers/intelligence.py`: statement-intelligence API contracts and persistence orchestration.
 - `backend/app/services/statement_intelligence/taxonomy.py`: ordered, versioned narration rules.
 - `backend/app/services/statement_intelligence/engine.py`: feature engineering, scoring, and evidence construction.
 - `backend/app/services/statement_intelligence/summary.py`: constrained GenAI overlay with deterministic fallback.
 - `backend/app/services/statement_intelligence/review_agent.py`: agentic review plan, evidence checks, memo, and follow-up generation.
 - `backend/app/models/statement_analysis.py`: transaction-level signals and immutable analysis snapshots.
+- `backend/app/routers/benchmark.py`: authenticated real-dataset benchmark endpoint.
+- `backend/app/services/rabobank_benchmark.py`: read-only graph metrics for the Rabobank files.
 
 ## Agentic layer
 
@@ -52,6 +64,7 @@ The score is the capped sum of visible rule impacts. Bands are low (0-29), moder
 ## Security and governance limits
 
 - Demo data must be synthetic or anonymized.
+- Uploaded statements are stored through a storage adapter. Local storage is implemented for development; managed object storage still requires a real cloud adapter before production use.
 - LLM prompts receive derived metrics and evidence only.
 - The LLM and review agent cannot change metrics, flags, or risk score.
 - Human review is required before any credit decision.

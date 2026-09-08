@@ -43,6 +43,23 @@ class NarrationSignal(Base):
     )
 
 
+class AnalystFeedback(Base):
+    """Immutable analyst correction linked to one classified narration."""
+
+    __tablename__ = "analyst_feedback"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    case_id: Mapped[str] = mapped_column(String(36), ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True)
+    signal_id: Mapped[str] = mapped_column(String(36), ForeignKey("narration_signals.id", ondelete="CASCADE"), nullable=False, index=True)
+    analyst_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    original_subcategory: Mapped[str] = mapped_column(String(80), nullable=False)
+    corrected_subcategory: Mapped[str] = mapped_column(String(80), nullable=False)
+    note: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
+    )
+
+
 class StatementAnalysis(Base):
     """Immutable snapshot of customer cash-flow and risk analysis."""
 

@@ -26,16 +26,37 @@ services:
     container_name: banklens-backend
     restart: unless-stopped
     environment:
+      ENVIRONMENT: ${ENVIRONMENT:-local}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-banklens}:${POSTGRES_PASSWORD:-banklens_dev_password}@postgres:5432/${POSTGRES_DB:-banklens}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_API_KEY_FILE: ${GEMINI_API_KEY_FILE:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      SECRET_KEY_FILE: ${SECRET_KEY_FILE:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      UPLOADS_DIR: ${UPLOADS_DIR:-/app/uploads}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      OBJECT_STORAGE_PREFIX: ${OBJECT_STORAGE_PREFIX:-banklens}
+      AWS_REGION: ${AWS_REGION:-}
+      GCP_PROJECT_ID: ${GCP_PROJECT_ID:-}
+      RABOBANK_DATASET_DIR: /app/datasets/rabobank
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      DEBUG: ${DEBUG:-false}
     ports:
       - "8000:8000"
+    volumes:
+      - backend_uploads:/app/uploads
+      - ./demo/datasets/rabobank:/app/datasets/rabobank:ro
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=3).read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - banklens
 
@@ -56,6 +77,7 @@ services:
 
 volumes:
   postgres_data:
+  backend_uploads:
 
 networks:
   banklens:

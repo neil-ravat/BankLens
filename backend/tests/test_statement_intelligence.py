@@ -173,6 +173,82 @@ async def test_review_agent_builds_memo_without_changing_score(db, authed_client
     assert persisted.analysis_id == review["analysis_id"]
 
 
+async def test_analyst_feedback_is_audit_only_and_preserves_evidence(db, authed_client):
+    case = Case(id="feedback-case", name="Feedback Demo", status="open", created_by="test-user")
+    document = Document(
+        id="feedback-doc",
+        case_id=case.id,
+        filename="statement.csv",
+        file_path="/tmp/statement.csv",
+        file_type="bank_statement",
+        status="parsed",
+    )
+    transaction = Transaction(
+        id="feedback-salary",
+        case_id=case.id,
+        document_id=document.id,
+        transaction_date=date(2026, 1, 1),
+        description="SALARY CREDIT ACME LTD",
+        amount=90_000,
+        transaction_type="credit",
+    )
+    db.add_all([case, document, transaction])
+    await db.flush()
+
+    analysis_response = await authed_client.post(f"/intelligence/cases/{case.id}/analyze")
+    original_analysis = analysis_response.json()
+    signal = (await authed_client.get(f"/intelligence/cases/{case.id}/signals")).json()[0]
+
+    feedback_response = await authed_client.post(
+        f"/intelligence/cases/{case.id}/signals/{signal['id']}/feedback",
+        json={"corrected_subcategory": "transfer", "note": "Analyst confirmed this is not payroll."},
+    )
+    assert feedback_response.status_code == 201
+    feedback = feedback_response.json()
+    assert feedback["analyst_id"] == "test-user"
+    assert feedback["original_subcategory"] == "salary"
+    assert feedback["corrected_subcategory"] == "transfer"
+
+    assert (await authed_client.get(f"/intelligence/cases/{case.id}/feedback")).json() == [feedback]
+    unchanged_signal = (await authed_client.get(f"/intelligence/cases/{case.id}/signals")).json()[0]
+    unchanged_analysis = (await authed_client.get(f"/intelligence/cases/{case.id}/analysis")).json()
+    assert unchanged_signal["subcategory"] == "salary"
+    assert unchanged_analysis["risk_score"] == original_analysis["risk_score"]
+
+
+async def test_agent_review_history_returns_all_persisted_snapshots(db, authed_client):
+    case = Case(id="history-case", name="History Demo", status="open", created_by="test-user")
+    document = Document(
+        id="history-doc",
+        case_id=case.id,
+        filename="statement.csv",
+        file_path="/tmp/statement.csv",
+        file_type="bank_statement",
+        status="parsed",
+    )
+    transaction = Transaction(
+        id="history-salary",
+        case_id=case.id,
+        document_id=document.id,
+        transaction_date=date(2026, 1, 1),
+        description="SALARY CREDIT ACME LTD",
+        amount=90_000,
+        transaction_type="credit",
+    )
+    db.add_all([case, document, transaction])
+    await db.flush()
+
+    assert (await authed_client.post(f"/intelligence/cases/{case.id}/analyze")).status_code == 200
+    first = (await authed_client.post(f"/intelligence/cases/{case.id}/agent-review")).json()
+    second = (await authed_client.post(f"/intelligence/cases/{case.id}/agent-review")).json()
+
+    history_response = await authed_client.get(f"/intelligence/cases/{case.id}/agent-reviews")
+    assert history_response.status_code == 200
+    history = history_response.json()
+    assert {item["id"] for item in history} == {first["id"], second["id"]}
+    assert all(item["analysis_id"] == first["analysis_id"] for item in history)
+
+
 async def test_review_agent_service_routes_uncertainty_to_human():
     analysis = type("Analysis", (), {
         "risk_score": 8,

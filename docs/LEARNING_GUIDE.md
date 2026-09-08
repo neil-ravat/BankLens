@@ -16,6 +16,8 @@
 4. `backend/app/models/statement_analysis.py`
 5. `frontend/src/app/cases/[id]/page.js`
 6. `backend/tests/test_statement_intelligence.py`
+7. `backend/app/services/rabobank_benchmark.py`
+7. `backend/app/services/rabobank_benchmark.py`
 
 ## Interview walkthrough
 
@@ -26,6 +28,8 @@
 5. Open Risk evidence and follow SIG002 or SIG003 to the exact transactions.
 6. Open AI assessment and explain that the LLM summarizes frozen metrics but cannot alter the score.
 7. Run Agent review and explain the loop: the agent plans review steps, inspects persisted evidence, drafts a grounded memo, and asks follow-up questions instead of making the credit decision.
+8. Open **Real dataset benchmark** and explain the difference between statement evidence and Rabobank network evidence.
+8. Open **Real dataset benchmark** and explain the difference between statement evidence and Rabobank network evidence.
 
 ## Honest limitations
 

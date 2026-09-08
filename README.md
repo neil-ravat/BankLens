@@ -16,6 +16,10 @@ BankLens is a decision-support project. It does not approve or reject credit.
 - Persisted, versioned statement-analysis snapshots
 - Agentic review workflow that plans checks, inspects evidence, drafts a grounded memo, and routes follow-up questions
 - Grounded Gemini narrative generation with deterministic offline fallback
+- Real-world Rabobank transaction-network benchmark with a reproducible download path
+- In-site authenticated Rabobank benchmark view with read-only concentration and anomaly signals
+- Object-storage abstraction for uploaded statements with a local provider for development
+- Liveness/readiness endpoints and structured request logging for deployment readiness
 - Next.js analyst workspace for portfolio, cash flow, narration review, risk evidence, and governance
 - FastAPI, PostgreSQL, Docker Compose, and automated tests
 
@@ -36,7 +40,7 @@ Next.js analyst workspace
           |
        FastAPI
           |
-  document ingestion -> normalized transactions
+  document ingestion -> statement storage -> normalized transactions
           |
   narration taxonomy -> behavior features -> risk flags
           |                                  |
@@ -72,6 +76,13 @@ Local-development instructions: [`START_BANKLENS.md`](START_BANKLENS.md)
 | `POST` | `/intelligence/cases/{id}/summary` | Generate a grounded narrative assessment |
 | `POST` | `/intelligence/cases/{id}/agent-review` | Run an agentic review over persisted evidence |
 | `GET` | `/intelligence/cases/{id}/agent-review` | Retrieve the latest agent review snapshot |
+| `GET` | `/intelligence/cases/{id}/agent-reviews` | Retrieve review history in newest-first order |
+| `GET` | `/intelligence/cases/{id}/feedback` | Retrieve analyst corrections in newest-first order |
+| `POST` | `/intelligence/cases/{id}/signals/{signal_id}/feedback` | Record a correction without changing model evidence or risk score |
+| `GET` | `/benchmarks/rabobank` | Retrieve real Rabobank graph benchmark metrics |
+| `GET` | `/live` | Process liveness check for containers |
+| `GET` | `/ready` | Dependency readiness check for database and storage |
+| `GET` | `/health` | Compact health summary for local checks |
 
 Interactive API documentation is available at `http://localhost:8000/docs`.
 
@@ -80,10 +91,14 @@ Interactive API documentation is available at `http://localhost:8000/docs`.
 ```bash
 cd backend
 PYTHONPATH=. .venv/bin/pytest -q
+PYTHONPATH=. .venv/bin/ruff check .
 
 cd ../frontend
 npm run lint
 npx next build --webpack
+
+cd ..
+docker compose config
 ```
 
 ## Learn and present the project
@@ -92,6 +107,7 @@ npx next build --webpack
 - Resume bullets and accurate project explanation: [`docs/RESUME_AND_INTERVIEW.md`](docs/RESUME_AND_INTERVIEW.md)
 - Agentic AI implementation notes: [`docs/AGENTIC_AI_ROADMAP.md`](docs/AGENTIC_AI_ROADMAP.md)
 - Cloud deployment guide: [`docs/CLOUD_DEPLOYMENT.md`](docs/CLOUD_DEPLOYMENT.md)
+- Rabobank benchmark notes: [`demo/datasets/rabobank/README.md`](demo/datasets/rabobank/README.md)
 - Signal thresholds are visible in the application's **Signal methodology** page.
 
 ## Important limitations
@@ -103,5 +119,6 @@ The current narration classifier is an explainable rules baseline. Thresholds ar
 - Hybrid rules and TF-IDF/Logistic Regression narration classification
 - Labeled evaluation set with precision, recall, F1, and confusion matrices
 - CSV/Excel column mapping and ingestion validation reports
-- Analyst corrections, low-confidence review queues, and feedback capture
-- Managed-cloud deployment with object storage, secrets, database backups, and observability
+- Portfolio-level review queues and analyst workload analytics
+- Real S3 or GCS storage adapter behind the current storage interface
+- Managed-cloud deployment with database backups, secret rotation, and provider-native observability

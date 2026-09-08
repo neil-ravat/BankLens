@@ -23,6 +23,22 @@ async def test_health_check(client: AsyncClient):
     data = response.json()
     assert data["status"] == "healthy"
     assert data["database"] == "connected"
+    assert data["storage"] == "healthy"
+
+
+@pytest.mark.asyncio
+async def test_liveness_and_readiness_checks(client: AsyncClient):
+    """Verify cloud-style liveness and readiness endpoints."""
+    live_response = await client.get("/live")
+    assert live_response.status_code == 200
+    assert live_response.json()["status"] == "alive"
+
+    ready_response = await client.get("/ready")
+    assert ready_response.status_code == 200
+    ready_data = ready_response.json()
+    assert ready_data["status"] == "ready"
+    assert ready_data["checks"]["database"]["status"] == "healthy"
+    assert ready_data["checks"]["storage"]["status"] == "healthy"
 
 
 @pytest.mark.asyncio

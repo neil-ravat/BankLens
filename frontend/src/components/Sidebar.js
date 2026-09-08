@@ -8,6 +8,7 @@ const navItems = [
   { name: "Portfolio overview", href: "/" },
   { name: "Customer cases", href: "/cases" },
   { name: "Signal methodology", href: "/rules" },
+  { name: "Real dataset benchmark", href: "/benchmarks" },
   { name: "System audit", href: "/system" },
 ];
 

@@ -57,6 +57,15 @@ async def override_db_dependency(db: AsyncSession):
     app.dependency_overrides.pop(get_db, None)
 
 
+@pytest.fixture(autouse=True)
+def isolated_upload_storage(tmp_path, monkeypatch):
+    """Keep uploaded statement files isolated per test."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "storage_backend", "local")
+    monkeypatch.setattr(settings, "uploads_dir", str(tmp_path / "uploads"))
+
+
 @pytest.fixture
 async def client() -> AsyncGenerator[AsyncClient, None]:
     """Provide a configured async HTTP client for app testing."""

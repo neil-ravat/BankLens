@@ -2,7 +2,7 @@
 
 Reads the Authorization header, decodes the JWT, and attaches the
 user payload to request.state. Skips auth for public paths like
-/health, /auth/*, /docs, and /openapi.json.
+/health, /live, /ready, /auth/*, /docs, and /openapi.json.
 
 This is a functional stub — it validates tokens but does not enforce
 role-based permissions. Role enforcement is planned for Phase 10.
@@ -18,6 +18,8 @@ from app.config import settings
 PUBLIC_PATHS = {
     "/",
     "/health",
+    "/live",
+    "/ready",
     "/auth/register",
     "/auth/login",
     "/docs",

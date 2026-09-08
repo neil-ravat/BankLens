@@ -35,5 +35,9 @@ htmlcov/
 *.db
 backend/uploads/
 
+# External benchmark data
+demo/datasets/rabobank/raw/
+demo/datasets/rabobank/*.gpickle
+
 # Misc
 *.log

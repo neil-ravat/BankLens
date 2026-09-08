@@ -77,6 +77,13 @@ async def test_document_ingestion_workflow(client: AsyncClient):
     assert upload_data["filename"] == "statement.csv"
     assert upload_data["file_type"] == "bank_statement"
     assert upload_data["status"] == "processing"
+    assert upload_data["doc_metadata"]["storage"]["backend"] == "local"
+    assert upload_data["doc_metadata"]["storage"]["key"].startswith(
+        f"cases/{case_id}/documents/"
+    )
+    assert upload_data["doc_metadata"]["storage"]["size_bytes"] == len(
+        mock_csv_content.encode("utf-8")
+    )
 
     # 4. Check Case documents list
     docs_res = await client.get(f"/cases/{case_id}/documents", headers=headers)
@@ -84,3 +91,11 @@ async def test_document_ingestion_workflow(client: AsyncClient):
     docs_data = docs_res.json()
     assert len(docs_data) == 1
     assert docs_data[0]["id"] == upload_data["id"]
+
+    # 5. Raw statement remains downloadable through the storage adapter
+    download_res = await client.get(
+        f"/cases/{case_id}/documents/{upload_data['id']}/download",
+        headers=headers,
+    )
+    assert download_res.status_code == 200
+    assert download_res.text == mock_csv_content

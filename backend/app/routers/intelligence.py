@@ -3,13 +3,13 @@
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models.statement_analysis import AgentReview, StatementAnalysis, NarrationSignal
+from app.models.statement_analysis import AnalystFeedback, AgentReview, StatementAnalysis, NarrationSignal
 from app.models.case import Case
 from app.models.transaction import Transaction
 from app.services.statement_intelligence.engine import analyze_transactions
@@ -74,12 +74,37 @@ class AgentReviewOut(BaseModel):
     created_at: datetime
 
 
+class AnalystFeedbackCreate(BaseModel):
+    corrected_subcategory: str
+    note: str = ""
+
+
+class AnalystFeedbackOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    case_id: str
+    signal_id: str
+    analyst_id: str
+    original_subcategory: str
+    corrected_subcategory: str
+    note: str
+    created_at: datetime
+
+
 async def _require_case(case_id: str, db: AsyncSession) -> Case:
     result = await db.execute(select(Case).where(Case.id == case_id))
     case = result.scalar_one_or_none()
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
     return case
+
+
+def _current_user_id(request: Request) -> str:
+    user = getattr(request.state, "user", None)
+    if not user or "sub" not in user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication credentials not found")
+    return user["sub"]
 
 
 @router.post("/cases/{case_id}/analyze", response_model=StatementAnalysisOut)
@@ -229,3 +254,64 @@ async def get_latest_agent_review(case_id: str, db: AsyncSession = Depends(get_d
     if not review:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No agent review found")
     return review
+
+
+@router.get("/cases/{case_id}/agent-reviews", response_model=list[AgentReviewOut])
+async def list_agent_reviews(case_id: str, db: AsyncSession = Depends(get_db)) -> list[AgentReview]:
+    """Return the persisted review snapshots in newest-first order."""
+    await _require_case(case_id, db)
+    result = await db.execute(
+        select(AgentReview)
+        .where(AgentReview.case_id == case_id)
+        .order_by(AgentReview.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+@router.get("/cases/{case_id}/feedback", response_model=list[AnalystFeedbackOut])
+async def list_feedback(case_id: str, db: AsyncSession = Depends(get_db)) -> list[AnalystFeedback]:
+    """Return analyst corrections for a case in newest-first order."""
+    await _require_case(case_id, db)
+    result = await db.execute(
+        select(AnalystFeedback)
+        .where(AnalystFeedback.case_id == case_id)
+        .order_by(AnalystFeedback.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+@router.post("/cases/{case_id}/signals/{signal_id}/feedback", response_model=AnalystFeedbackOut, status_code=201)
+async def create_feedback(
+    case_id: str,
+    signal_id: str,
+    request: AnalystFeedbackCreate,
+    http_request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> AnalystFeedback:
+    """Record a correction without changing the classifier output or risk evidence."""
+    await _require_case(case_id, db)
+    signal = (
+        await db.execute(
+            select(NarrationSignal).where(
+                NarrationSignal.id == signal_id,
+                NarrationSignal.case_id == case_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not signal:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Narration signal not found")
+
+    feedback = AnalystFeedback(
+        case_id=case_id,
+        signal_id=signal.id,
+        analyst_id=_current_user_id(http_request),
+        original_subcategory=signal.subcategory,
+        corrected_subcategory=request.corrected_subcategory.strip(),
+        note=request.note.strip(),
+    )
+    if not feedback.corrected_subcategory:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Correction cannot be empty")
+    db.add(feedback)
+    await db.flush()
+    await db.refresh(feedback)
+    return feedback

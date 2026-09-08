@@ -1,7 +1,8 @@
 """Customer cases and bank-statement uploads."""
 
-import os
+import logging
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List
 
 from fastapi import (
@@ -22,14 +23,10 @@ from app.database import get_db
 from app.models.case import Case
 from app.models.document import Document
 from app.services.parser import parse_document
+from app.services.storage import StorageError, get_statement_storage
 
 router = APIRouter(prefix="/cases", tags=["Cases & Documents"])
-
-# Upload directory configuration
-UPLOAD_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "uploads",
-)
+logger = logging.getLogger("banklens.cases")
 
 
 # ─── Auth Dependencies ───
@@ -99,7 +96,10 @@ async def parse_and_update_document(doc_id: str, file_path: str, file_type: str,
             doc = result.scalar_one_or_none()
             if doc:
                 doc.status = "parsed"
-                doc.doc_metadata = parsed_metadata
+                doc.doc_metadata = {
+                    **(doc.doc_metadata or {}),
+                    "parsed": parsed_metadata,
+                }
                 doc.error_message = None
                 await db.commit()
     except Exception as e:
@@ -266,36 +266,38 @@ async def upload_document(
             detail="Invalid file type. BankLens accepts bank_statement uploads only.",
         )
 
-    safe_filename = os.path.basename(file.filename or "statement.csv")
+    safe_filename = Path(file.filename or "statement.csv").name
     if not safe_filename.lower().endswith(".csv"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Bank statements must be uploaded as CSV files.",
         )
 
-    # 2. Write file local storage
-    case_upload_dir = os.path.join(UPLOAD_DIR, case_id)
-    os.makedirs(case_upload_dir, exist_ok=True)
-
-    file_path = os.path.join(case_upload_dir, safe_filename)
+    # 2. Store raw upload through the storage adapter.
     try:
         content = await file.read()
-        with open(file_path, "wb") as f:
-            f.write(content)
-    except Exception as e:
+        stored = await get_statement_storage().put_bytes(content, case_id, safe_filename)
+    except StorageError as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to write file: {str(e)}",
-        )
+            detail=str(e),
+        ) from e
 
     # 3. Create Document DB entry
     document = Document(
         case_id=case_id,
         filename=safe_filename,
         file_type=file_type,
-        file_path=file_path,
+        file_path=stored.local_path,
         status="processing",
-        doc_metadata={},
+        doc_metadata={
+            "storage": {
+                "backend": stored.backend,
+                "key": stored.key,
+                "uri": stored.uri,
+                "size_bytes": stored.size_bytes,
+            }
+        },
     )
     db.add(document)
     await db.flush()
@@ -312,9 +314,19 @@ async def upload_document(
     background_tasks.add_task(
         parse_and_update_document,
         document.id,
-        file_path,
+        stored.local_path,
         file_type,
         session_factory,
+    )
+
+    logger.info(
+        "document uploaded",
+        extra={
+            "case_id": case_id,
+            "document_id": document.id,
+            "uploaded_filename": safe_filename,
+            "storage_backend": stored.backend,
+        },
     )
 
     return DocumentResponse(
@@ -373,14 +385,15 @@ async def download_document(
             detail="Document not found in this case",
         )
 
-    if not os.path.exists(doc.file_path):
+    local_path = get_statement_storage().local_path_for(doc.file_path)
+    if not Path(local_path).exists():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Raw file not found on disk storage",
         )
 
     return FileResponse(
-        path=doc.file_path,
+        path=local_path,
         filename=doc.filename,
         media_type="application/octet-stream",
     )

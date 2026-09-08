@@ -4,6 +4,7 @@ import { use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import { apiCall } from "@/lib/api";
+import { feedbackBySignal } from "@/lib/case-workspace.mjs";
 
 const money = (value = 0) => new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", maximumFractionDigits: 0,
@@ -51,6 +52,12 @@ export default function BankLensWorkspace({ params }) {
   const [analysis, setAnalysis] = useState(null);
   const [signals, setSignals] = useState([]);
   const [agentReview, setAgentReview] = useState(null);
+  const [agentReviews, setAgentReviews] = useState([]);
+  const [feedback, setFeedback] = useState([]);
+  const [correctionSignal, setCorrectionSignal] = useState(null);
+  const [correctionValue, setCorrectionValue] = useState("");
+  const [correctionNote, setCorrectionNote] = useState("");
+  const [savingFeedback, setSavingFeedback] = useState(false);
   const [agentReviewing, setAgentReviewing] = useState(false);
   const [summaryProvider, setSummaryProvider] = useState("");
   const [narrationQuery, setNarrationQuery] = useState("");
@@ -64,6 +71,8 @@ export default function BankLensWorkspace({ params }) {
       try {
         setAnalysis(await apiCall(`/intelligence/cases/${caseId}/analysis`));
         setSignals(await apiCall(`/intelligence/cases/${caseId}/signals`));
+        try { setFeedback(await apiCall(`/intelligence/cases/${caseId}/feedback`)); } catch {}
+        try { setAgentReviews(await apiCall(`/intelligence/cases/${caseId}/agent-reviews`)); } catch {}
         try { setAgentReview(await apiCall(`/intelligence/cases/${caseId}/agent-review`)); } catch {}
       } catch {}
     } catch (err) {
@@ -79,12 +88,34 @@ export default function BankLensWorkspace({ params }) {
   }, [caseId]);
 
   const signalByTransaction = useMemo(() => new Map(signals.map((signal) => [signal.transaction_id, signal])), [signals]);
+  const feedbackBySignalId = useMemo(() => feedbackBySignal(feedback), [feedback]);
   const enrichedTransactions = useMemo(() => transactions.map((transaction) => ({ ...transaction, signal: signalByTransaction.get(transaction.id) })).filter((transaction) => {
     const query = narrationQuery.toLowerCase();
     const matchesQuery = !query || transaction.description?.toLowerCase().includes(query) || transaction.signal?.counterparty?.toLowerCase().includes(query);
     return matchesQuery && (categoryFilter === "all" || transaction.signal?.subcategory === categoryFilter);
   }), [transactions, signalByTransaction, narrationQuery, categoryFilter]);
   const categories = useMemo(() => [...new Set(signals.map((signal) => signal.subcategory))].sort(), [signals]);
+  const correctionOptions = useMemo(() => [...new Set([...categories, "unknown"])].sort(), [categories]);
+
+  const openCorrection = (signal) => {
+    setCorrectionSignal(signal);
+    setCorrectionValue(signal.subcategory);
+    setCorrectionNote("");
+  };
+
+  const saveCorrection = async () => {
+    if (!correctionSignal) return;
+    setSavingFeedback(true); setError("");
+    try {
+      const saved = await apiCall(`/intelligence/cases/${caseId}/signals/${correctionSignal.id}/feedback`, {
+        method: "POST",
+        body: JSON.stringify({ corrected_subcategory: correctionValue, note: correctionNote }),
+      });
+      setFeedback((current) => [saved, ...current]);
+      setCorrectionSignal(null);
+    } catch (err) { setError(err.message); }
+    finally { setSavingFeedback(false); }
+  };
 
   const uploadStatement = async (event) => {
     const file = event.target.files?.[0];
@@ -121,6 +152,7 @@ export default function BankLensWorkspace({ params }) {
     try {
       const review = await apiCall(`/intelligence/cases/${caseId}/agent-review`, { method: "POST" });
       setAgentReview(review);
+      setAgentReviews((current) => [review, ...current.filter((item) => item.id !== review.id)]);
       setActiveTab("agent-review");
     } catch (err) { setError(err.message); }
     finally { setAgentReviewing(false); }
@@ -196,9 +228,10 @@ export default function BankLensWorkspace({ params }) {
 
         {analysis && activeTab === "narrations" && <section className="border border-zinc-200 bg-white shadow-sm">
           <div className="flex flex-wrap gap-3 border-b border-zinc-200 p-5"><input value={narrationQuery} onChange={(event) => setNarrationQuery(event.target.value)} placeholder="Search narration or counterparty" className="min-w-[260px] flex-1 border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-emerald-700" /><select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="border border-zinc-300 bg-white px-3 py-2 text-sm"><option value="all">All signal types</option>{categories.map((category) => <option key={category} value={category}>{category.replaceAll("_", " ")}</option>)}</select><span className="self-center text-xs text-zinc-500">{enrichedTransactions.length} rows</span></div>
-          <div className="overflow-x-auto"><table className="w-full min-w-[1000px] text-left text-sm"><thead className="bg-zinc-50 text-xs uppercase text-zinc-500"><tr><th className="px-5 py-3">Date</th><th className="px-5 py-3">Raw narration</th><th className="px-5 py-3">Signal</th><th className="px-5 py-3">Confidence</th><th className="px-5 py-3 text-right">Amount</th></tr></thead><tbody className="divide-y divide-zinc-100">{enrichedTransactions.map((transaction) => <tr key={transaction.id} className="align-top hover:bg-zinc-50">
-            <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-zinc-500">{transaction.transaction_date || "—"}</td><td className="max-w-lg px-5 py-4"><p className="font-medium text-zinc-800">{transaction.description}</p><p className="mt-1 text-xs text-zinc-500">{transaction.signal?.explanation || "Awaiting classification"}</p></td><td className="px-5 py-4"><span className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs font-semibold capitalize">{transaction.signal?.subcategory?.replaceAll("_", " ") || "unclassified"}</span></td><td className="px-5 py-4 font-mono text-xs">{transaction.signal ? percent(transaction.signal.confidence) : "—"}</td><td className={`whitespace-nowrap px-5 py-4 text-right font-mono font-semibold ${transaction.transaction_type === "credit" ? "text-emerald-700" : "text-zinc-700"}`}>{transaction.transaction_type === "credit" ? "+" : "−"}{money(transaction.amount)}</td>
-          </tr>)}</tbody></table></div>
+          <div className="overflow-x-auto"><table className="w-full min-w-[1120px] text-left text-sm"><thead className="bg-zinc-50 text-xs uppercase text-zinc-500"><tr><th className="px-5 py-3">Date</th><th className="px-5 py-3">Raw narration</th><th className="px-5 py-3">Signal</th><th className="px-5 py-3">Confidence</th><th className="px-5 py-3 text-right">Amount</th><th className="px-5 py-3">Review</th></tr></thead><tbody className="divide-y divide-zinc-100">{enrichedTransactions.map((transaction) => { const correction = transaction.signal && feedbackBySignalId.get(transaction.signal.id); return <tr key={transaction.id} className="align-top hover:bg-zinc-50">
+            <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-zinc-500">{transaction.transaction_date || "—"}</td><td className="max-w-lg px-5 py-4"><p className="font-medium text-zinc-800">{transaction.description}</p><p className="mt-1 text-xs text-zinc-500">{transaction.signal?.explanation || "Awaiting classification"}</p></td><td className="px-5 py-4"><span className="border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs font-semibold capitalize">{transaction.signal?.subcategory?.replaceAll("_", " ") || "unclassified"}</span>{correction && <p className="mt-2 text-xs font-semibold text-emerald-700">Analyst: {correction.corrected_subcategory.replaceAll("_", " ")}</p>}</td><td className="px-5 py-4 font-mono text-xs">{transaction.signal ? percent(transaction.signal.confidence) : "—"}</td><td className={`whitespace-nowrap px-5 py-4 text-right font-mono font-semibold ${transaction.transaction_type === "credit" ? "text-emerald-700" : "text-zinc-700"}`}>{transaction.transaction_type === "credit" ? "+" : "−"}{money(transaction.amount)}</td><td className="px-5 py-4">{transaction.signal && <button onClick={() => openCorrection(transaction.signal)} className="text-xs font-semibold text-emerald-700 hover:text-emerald-900">{correction ? "Update" : "Correct"}</button>}</td>
+          </tr>; })}</tbody></table></div>
+          {correctionSignal && <div className="border-t border-zinc-200 bg-zinc-50 p-5"><div className="max-w-2xl"><div className="flex items-start justify-between gap-4"><div><h3 className="font-semibold">Correct narration classification</h3><p className="mt-1 text-xs text-zinc-500">Original: {correctionSignal.subcategory.replaceAll("_", " ")}. This records analyst feedback without changing model evidence or risk score.</p></div><button onClick={() => setCorrectionSignal(null)} className="text-xl text-zinc-400 hover:text-zinc-700" aria-label="Close correction form">×</button></div><div className="mt-4 grid gap-4 md:grid-cols-[220px_1fr_auto] md:items-end"><label className="text-xs font-semibold uppercase text-zinc-500">Corrected signal<select value={correctionValue} onChange={(event) => setCorrectionValue(event.target.value)} className="mt-2 block w-full border border-zinc-300 bg-white px-3 py-2 text-sm font-normal">{correctionOptions.map((option) => <option key={option} value={option}>{option.replaceAll("_", " ")}</option>)}</select></label><label className="text-xs font-semibold uppercase text-zinc-500">Analyst note<input value={correctionNote} onChange={(event) => setCorrectionNote(event.target.value)} placeholder="Why should this classification change?" className="mt-2 block w-full border border-zinc-300 bg-white px-3 py-2 text-sm font-normal" /></label><button onClick={saveCorrection} disabled={savingFeedback || !correctionValue} className="bg-emerald-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{savingFeedback ? "Saving..." : "Save correction"}</button></div></div></div>}
         </section>}
 
         {analysis && activeTab === "risk" && <section><div className="mb-5"><h2 className="text-lg font-semibold">Risk evidence</h2><p className="mt-1 text-sm text-zinc-500">Each signal shows its score impact and supporting transactions.</p></div>{analysis.risk_flags.length === 0 ? <EmptyState title="No material risk flags">The current transparent rule set did not identify a material risk pattern in this statement.</EmptyState> : <div className="space-y-4">{analysis.risk_flags.map((flag) => <article key={flag.code} className="border border-zinc-200 bg-white p-5 shadow-sm">
@@ -207,6 +240,7 @@ export default function BankLensWorkspace({ params }) {
         </article>)}</div>}</section>}
 
         {analysis && activeTab === "agent-review" && <section className="space-y-6">
+          {agentReviews.length > 0 && <section className="border border-zinc-200 bg-white p-6 shadow-sm"><div className="flex items-end justify-between gap-4"><div><h2 className="text-lg font-semibold">Review history</h2><p className="mt-1 text-sm text-zinc-500">Persisted agent snapshots remain available for comparison.</p></div><span className="text-xs text-zinc-500">{agentReviews.length} run{agentReviews.length === 1 ? "" : "s"}</span></div><div className="mt-4 divide-y divide-zinc-100">{agentReviews.map((review) => <div key={review.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"><div><span className="font-semibold">{review.agent_version}</span><span className="ml-3 text-xs text-zinc-500">{new Date(review.created_at).toLocaleString()}</span></div><div className="flex items-center gap-3"><span className="text-xs capitalize text-zinc-500">{review.provider}</span><span className={`border px-2 py-1 text-xs font-semibold ${bandStyle[review.risk_band]}`}>{review.risk_band} · {Math.round(review.risk_score)}/100</span></div></div>)}</div></section>}
           {!agentReview ? <EmptyState title="No agent review yet">Run the agent review after statement analysis. The agent will plan checks, inspect persisted evidence, draft a memo, and surface follow-up questions without changing the risk score.</EmptyState> : <>
             <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
               <div className="border border-zinc-200 bg-white p-6 shadow-sm">
