@@ -6,6 +6,38 @@ BankLens helps underwriting and risk analysts turn noisy bank-statement narratio
 
 BankLens is a decision-support project. It does not approve or reject credit.
 
+## Problem Statement
+
+Bank-statement narrations are inconsistent and difficult to review manually. Analysts need to distinguish real income from transfers or loan proceeds, identify recurring obligations, preserve uncertainty, and trace every finding back to source transactions.
+
+BankLens turns that workflow into a repeatable review path:
+
+```text
+CSV statement
+    -> validated document
+    -> normalized transactions
+    -> explainable narration signals
+    -> cash-flow and repayment metrics
+    -> evidence-backed risk flags
+    -> grounded analyst memo and follow-up questions
+```
+
+The deterministic analysis engine remains the source of truth. Gemini can improve narrative wording, but it cannot alter transactions, risk scores, or the final human decision boundary.
+
+## Product Workflow
+
+```mermaid
+flowchart LR
+    A[Create case] --> B[Upload CSV]
+    B --> C[Validate document]
+    C --> D[Normalize transactions]
+    D --> E[Classify narrations]
+    E --> F[Calculate metrics]
+    F --> G[Persist evidence snapshot]
+    G --> H[Generate analyst review]
+    H --> I[Human review and correction]
+```
+
 ## What the platform demonstrates
 
 - CSV bank-statement ingestion and normalized transaction storage
@@ -23,6 +55,26 @@ BankLens is a decision-support project. It does not approve or reject credit.
 - Next.js analyst workspace for portfolio, cash flow, narration review, risk evidence, and governance
 - FastAPI, PostgreSQL, Docker Compose, and automated tests
 
+## Architecture
+
+```mermaid
+flowchart TB
+    UI[Next.js analyst workspace]
+    API[FastAPI modular monolith]
+    DB[(PostgreSQL)]
+    STORAGE[Local statement storage]
+    GEMINI[Optional Gemini API]
+    RABO[Mounted Rabobank graph files]
+
+    UI -->|JWT-authenticated HTTP| API
+    API --> DB
+    API --> STORAGE
+    API --> GEMINI
+    API --> RABO
+```
+
+The statement-intelligence path and Rabobank path are separate. The first supports case analysis; the second provides descriptive network concentration and anomaly signals. This project is currently a modular monolith, not a microservices, Kubernetes, or serverless deployment.
+
 ## Agentic AI review workflow
 
 BankLens includes an agentic AI review workflow for credit-risk analysts. The review agent uses the current transaction evidence, risk flags, and cash-flow metrics as tools rather than making unsupported judgments.
@@ -33,7 +85,30 @@ BankLens includes an agentic AI review workflow for credit-risk analysts. The re
 - Route low-confidence narrations and missing evidence to analyst review
 - Preserve a human-in-the-loop boundary where AI supports the analyst but never approves or rejects credit
 
-## Architecture
+This is agentic review orchestration over persisted evidence, not an autonomous approval agent. The current repository does not implement RAG, a vector database, OCR, model fine-tuning, or tool-calling loops.
+
+## Rabobank Network Benchmark
+
+The authenticated `/benchmarks` page analyzes two directed graph files:
+
+| Dataset | Meaning |
+|---|---|
+| `GN.gpickle` | Transaction frequency |
+| `GT.gpickle` | Money transferred |
+
+For both graphs, BankLens calculates inbound and outbound degree, weighted activity, fan-in, fan-out, top-1 and top-10 concentration, average transferred amount, and explainable signals such as `high_fan_in`, `high_weighted_activity`, and `money_frequency_mismatch`.
+
+The API returns at most 25 highest-signal accounts. These are anonymized network signals, not borrower-level credit decisions.
+
+To retrieve the dataset using the repository script:
+
+```bash
+./scripts/download_rabobank_dataset.sh
+```
+
+The graph files are local demo assets and are mounted read-only into the backend container.
+
+## Processing Flow
 
 ```text
 Next.js analyst workspace
@@ -60,6 +135,8 @@ docker compose up --build
 ```
 
 Open `http://localhost:3000`, register an analyst account, create a customer case, upload [`demo/sample_bank_statement.csv`](demo/sample_bank_statement.csv), and analyze the statement.
+
+For the full demonstration, then open `/benchmarks` and switch between transaction frequency and money transferred.
 
 Local-development instructions: [`START_BANKLENS.md`](START_BANKLENS.md)
 
@@ -94,11 +171,13 @@ PYTHONPATH=. .venv/bin/pytest -q
 PYTHONPATH=. .venv/bin/ruff check .
 
 cd ../frontend
+npm test
 npm run lint
 npx next build --webpack
 
 cd ..
 docker compose config
+git diff --check
 ```
 
 ## Learn and present the project
@@ -113,6 +192,12 @@ docker compose config
 ## Important limitations
 
 The current narration classifier is an explainable rules baseline. Thresholds are illustrative and require lender validation. Production use would additionally require consent and retention controls, encryption, fairness testing, monitoring, institution-approved scorecards, and support for more statement formats.
+
+Also not currently implemented: production cloud deployment, real S3/GCS provider clients, database migrations, enforced role-based authorization, distributed workers, OCR/PDF ingestion, vector search, and CI/CD. The storage abstraction, environment configuration, health checks, and Docker setup provide a deployment foundation, not a claim of cloud deployment.
+
+## Interview Summary
+
+> BankLens is an explainable bank-statement intelligence platform for underwriting analysts. It normalizes transaction data, classifies narrations with versioned deterministic rules, calculates income, obligation, repayment, and cash-flow indicators, and links every risk flag to source transactions. Its agentic layer plans a review, identifies uncertainty, drafts a grounded memo, and asks follow-up questions while preserving human control over the final decision. I also added a separate Rabobank transaction-network benchmark for concentration and connectivity analysis without mixing graph data into borrower credit analysis.
 
 ## Roadmap
 
